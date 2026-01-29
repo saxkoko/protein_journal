@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Daily Protein Tracker</title>
+    <style>
+        /* CSS ดีไซน์ให้ดูสะอาดและทันสมัย */
+        :root {
+            --primary: #4CAF50;
+            --bg: #f4f7f6;
+            --card: #ffffff;
+            --text: #333;
+        }
+        body { font-family: 'Sarabun', sans-serif; background-color: var(--bg); color: var(--text); padding: 20px; display: flex; justify-content: center; }
+        .container { width: 100%; max-width: 500px; }
+        
+        /* Cards */
+        .card { background: var(--card); padding: 20px; border-radius: 15px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); margin-bottom: 20px; }
+        h2, h3 { margin-top: 0; color: #2c3e50; }
+        
+        /* Inputs & Buttons */
+        input, select, button { width: 100%; padding: 12px; margin: 8px 0; border-radius: 8px; border: 1px solid #ddd; box-sizing: border-box; font-size: 16px; }
+        button { background-color: var(--primary); color: white; border: none; cursor: pointer; font-weight: bold; transition: 0.3s; }
+        button:hover { background-color: #45a049; }
+        button.secondary { background-color: #e74c3c; margin-top: 10px; }
+        
+        /* Progress Bar */
+        .progress-container { background-color: #e0e0e0; border-radius: 10px; height: 25px; width: 100%; overflow: hidden; margin: 15px 0; }
+        .progress-bar { background-color: var(--primary); height: 100%; width: 0%; text-align: center; line-height: 25px; color: white; font-size: 14px; transition: width 0.5s ease-in-out; }
+        
+        /* Food List */
+        .food-item { display: flex; justify-content: space-between; border-bottom: 1px solid #eee; padding: 10px 0; }
+        .hidden { display: none; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    
+    <div id="setup-card" class="card">
+        <h2>🎯 ตั้งค่าเป้าหมาย</h2>
+        <label>น้ำหนักตัว (kg):</label>
+        <input type="number" id="weight" placeholder="เช่น 70">
+        
+        <label>เป้าหมายของคุณ:</label>
+        <select id="activity">
+            <option value="1.0">สุขภาพทั่วไป (1.0g/kg)</option>
+            <option value="1.5">ออกกำลังกายบ้าง (1.5g/kg)</option>
+            <option value="2.0">สร้างกล้ามเนื้อจริงจัง (2.0g/kg)</option>
+        </select>
+        <button onclick="saveGoal()">บันทึกเป้าหมาย</button>
+    </div>
+
+    <div id="dashboard" class="card hidden">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+            <h2>📊 วันนี้กินไปแล้ว</h2>
+            <button style="width:auto; padding:5px 10px; font-size:12px; background:#95a5a6;" onclick="editGoal()">แก้ไขเป้าหมาย</button>
+        </div>
+        
+        <div class="progress-container">
+            <div id="progress-bar" class="progress-bar">0%</div>
+        </div>
+        <p style="text-align:center; font-size: 1.2em;">
+            <span id="current-val">0</span> / <span id="target-val">0</span> กรัม
+        </p>
+    </div>
+
+    <div id="add-food" class="card hidden">
+        <h3>🍗 เพิ่มรายการอาหาร</h3>
+        
+        <div style="display:grid; grid-template-columns: 1fr 1fr; gap:10px; margin-bottom:15px;">
+            <button style="margin:0; background:#3498db;" onclick="addQuick('อกไก่ (100g)', 23)">อกไก่ 100g (+23g)</button>
+            <button style="margin:0; background:#3498db;" onclick="addQuick('ไข่ต้ม (1 ฟอง)', 7)">ไข่ต้ม 1 ฟอง (+7g)</button>
+            <button style="margin:0; background:#3498db;" onclick="addQuick('เวย์ (1 Scoop)', 25)">เวย์ 1 Scoop (+25g)</button>
+            <button style="margin:0; background:#3498db;" onclick="addQuick('นมถั่วเหลือง', 8)">นมถั่วเหลือง (+8g)</button>
+        </div>
+
+        <hr style="border:0; border-top:1px solid #eee; margin:15px 0;">
+
+        <label>เพิ่มเอง (ระบุจำนวนโปรตีน):</label>
+        <div style="display:flex; gap:10px;">
+            <input type="text" id="custom-name" placeholder="ชื่ออาหาร" style="flex:2;">
+            <input type="number" id="custom-protein" placeholder="โปรตีน (g)" style="flex:1;">
+        </div>
+        <button onclick="addCustom()">บันทึกรายการ</button>
+    </div>
+
+    <div id="history" class="card hidden">
+        <h3>📝 รายการที่บันทึก</h3>
+        <div id="log-list"></div>
+        <button class="secondary" onclick="resetDay()">🔄 รีเซ็ตวันใหม่</button>
+    </div>
+
+</div>
+
+<script>
+    // ตัวแปรหลัก
+    let userGoal = 0;
+    let currentProtein = 0;
+    let logs = [];
+
+    // เริ่มต้นทำงานเมื่อโหลดหน้าเว็บ
+    window.onload = function() {
+        loadData();
+        updateUI();
+    };
+
+    // ฟังก์ชันคำนวณและบันทึกเป้าหมาย
+    function saveGoal() {
+        const w = parseFloat(document.getElementById('weight').value);
+        const f = parseFloat(document.getElementById('activity').value);
+        
+        if (!w || w <= 0) return alert("กรุณากรอกน้ำหนักให้ถูกต้อง");
+
+        userGoal = Math.round(w * f);
+        localStorage.setItem('protein_goal', userGoal);
+        localStorage.setItem('protein_weight', w); // เก็บน้ำหนักไว้จะได้ไม่ต้องกรอกใหม่
+        
+        updateUI();
+    }
+
+    // ฟังก์ชันเพิ่มอาหารแบบด่วน
+    function addQuick(name, protein) {
+        addLog(name, protein);
+    }
+
+    // ฟังก์ชันเพิ่มอาหารเอง
+    function addCustom() {
+        const name = document.getElementById('custom-name').value || 'อาหารทั่วไป';
+        const protein = parseFloat(document.getElementById('custom-protein').value);
+
+        if (!protein || protein <= 0) return alert("ระบุโปรตีนให้ถูกต้อง");
+
+        addLog(name, protein);
+        
+        // ล้างช่องกรอก
+        document.getElementById('custom-name').value = '';
+        document.getElementById('custom-protein').value = '';
+    }
+
+    // ฟังก์ชันหลักในการบันทึกข้อมูล
+    function addLog(name, protein) {
+        currentProtein += protein;
+        logs.push({ name: name, protein: protein, time: new Date().toLocaleTimeString('th-TH', {hour: '2-digit', minute:'2-digit'}) });
+        
+        saveData();
+        updateUI();
+    }
+
+    // บันทึกลง LocalStorage
+    function saveData() {
+        localStorage.setItem('protein_current', currentProtein);
+        localStorage.setItem('protein_logs', JSON.stringify(logs));
+    }
+
+    // โหลดข้อมูลจาก LocalStorage
+    function loadData() {
+        if(localStorage.getItem('protein_goal')) {
+            userGoal = parseFloat(localStorage.getItem('protein_goal'));
+            document.getElementById('weight').value = localStorage.getItem('protein_weight');
+        }
+        if(localStorage.getItem('protein_current')) {
+            currentProtein = parseFloat(localStorage.getItem('protein_current'));
+        }
+        if(localStorage.getItem('protein_logs')) {
+            logs = JSON.parse(localStorage.getItem('protein_logs'));
+        }
+    }
+
+    // รีเซ็ตข้อมูล (เริ่มวันใหม่)
+    function resetDay() {
+        if(confirm("ต้องการเริ่มวันใหม่ใช่ไหม? ประวัติวันนี้จะถูกลบ")) {
+            currentProtein = 0;
+            logs = [];
+            saveData();
+            updateUI();
+        }
+    }
+
+    function editGoal() {
+        userGoal = 0; // Reset goal to force setup screen
+        localStorage.removeItem('protein_goal');
+        updateUI();
+    }
+
+    // อัปเดตหน้าจอทั้งหมด
+    function updateUI() {
+        const setupCard = document.getElementById('setup-card');
+        const dashboard = document.getElementById('dashboard');
+        const addFood = document.getElementById('add-food');
+        const history = document.getElementById('history');
+
+        if (userGoal === 0) {
+            // โหมดตั้งค่า
+            setupCard.classList.remove('hidden');
+            dashboard.classList.add('hidden');
+            addFood.classList.add('hidden');
+            history.classList.add('hidden');
+        } else {
+            // โหมดใช้งาน
+            setupCard.classList.add('hidden');
+            dashboard.classList.remove('hidden');
+            addFood.classList.remove('hidden');
+            history.classList.remove('hidden');
+
+            // อัปเดตตัวเลข
+            document.getElementById('target-val').innerText = userGoal;
+            document.getElementById('current-val').innerText = currentProtein;
+
+            // อัปเดต Progress Bar
+            let percent = (currentProtein / userGoal) * 100;
+            if (percent > 100) percent = 100;
+            const bar = document.getElementById('progress-bar');
+            bar.style.width = percent + "%";
+            bar.innerText = Math.round(percent) + "%";
+            
+            // เปลี่ยนสีบาร์ถ้ากินครบ
+            if(percent >= 100) bar.style.backgroundColor = "#27ae60"; // สีเขียวเข้ม
+            else bar.style.backgroundColor = "#4CAF50";
+
+            // อัปเดตรายการ Logs
+            const list = document.getElementById('log-list');
+            list.innerHTML = '';
+            logs.slice().reverse().forEach(item => { // โชว์รายการล่าสุดขึ้นก่อน
+                list.innerHTML += `
+                    <div class="food-item">
+                        <span>${item.time} - ${item.name}</span>
+                        <b>+${item.protein}g</b>
+                    </div>
+                `;
+            });
+        }
+    }
+</script>
+
+</body>
+</html>
